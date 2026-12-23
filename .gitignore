@@ -1,0 +1,31 @@
+# Gradle files
+.gradle/
+build/
+.kotlin/
+
+# Local configuration
+local.properties
+
+# Logs
+*.log
+
+# Android Studio / IntelliJ
+captures/
+.externalNativeBuild/
+.cxx/
+*.aab
+*.apk
+output-metadata.json
+*.iml
+.idea/
+misc.xml
+deploymentTargetDropDown.xml
+render.experimental.xml
+
+# Keystore & Secrets (WAJIB disimpan di GitHub Secrets, bukan repo)
+*.jks
+*.keystore
+google-services.json
+
+# Profiling
+*.hprof
