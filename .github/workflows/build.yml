@@ -19,17 +19,6 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Gradle 8.11.1
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.11.1'
-
-      - name: Install Android SDK 36
-        run: |
-          SDK_MANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDK_MANAGER" --licenses > /dev/null || true
-          "$SDK_MANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
-
       - name: Decode Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -38,8 +27,61 @@ jobs:
             echo "ERROR: Secret KEYSTORE_BASE64 belum diisi!"
             exit 1
           fi
-          printf "%s" "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > app/keystore.jks
+          if printf "%s" "$KEYSTORE_BASE64" | grep -q -- "-----BEGIN"; then
+            echo "ERROR: KEYSTORE_BASE64 berisi header -----BEGIN/END----- (dari certutil). Encode ulang sebagai Base64 murni!"
+            exit 1
+          fi
+          if ! printf "%s" "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > app/keystore.jks; then
+            echo "ERROR: KEYSTORE_BASE64 tidak valid (gagal di-decode)!"
+            exit 1
+          fi
           test -s app/keystore.jks || (echo "ERROR: File app/keystore.jks kosong/rusak!" && exit 1)
+
+      - name: Verify Keystore Before Build
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          STORE_PASS_CLEAN="$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          ALIAS_CLEAN="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          KEY_PASS_CLEAN="$(printf '%s' "$KEY_PASSWORD" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+
+          if [ -z "$STORE_PASS_CLEAN" ] || [ -z "$ALIAS_CLEAN" ] || [ -z "$KEY_PASS_CLEAN" ]; then
+            echo "ERROR: KEYSTORE_PASSWORD, KEY_ALIAS, atau KEY_PASSWORD belum diisi!"
+            exit 1
+          fi
+
+          export STORE_PASS_CLEAN KEY_PASS_CLEAN
+          echo "Ukuran file keystore: $(wc -c < app/keystore.jks) bytes"
+
+          if ! keytool -list -keystore app/keystore.jks -storepass:env STORE_PASS_CLEAN > /dev/null; then
+            echo "ERROR: KEYSTORE_PASSWORD salah atau file KEYSTORE_BASE64 rusak/tertukar!"
+            exit 1
+          fi
+
+          if ! keytool -list -keystore app/keystore.jks -storepass:env STORE_PASS_CLEAN -alias "$ALIAS_CLEAN" > /dev/null; then
+            echo "ERROR: KEY_ALIAS tidak ditemukan di dalam keystore.jks!"
+            exit 1
+          fi
+
+          rm -f /tmp/ks_check.p12
+          trap 'rm -f /tmp/ks_check.p12' EXIT
+          export TEMP_CHECK_PASS="verifypass123"
+          if ! keytool -importkeystore -noprompt \
+            -srckeystore app/keystore.jks \
+            -srcstorepass:env STORE_PASS_CLEAN \
+            -srcalias "$ALIAS_CLEAN" \
+            -srckeypass:env KEY_PASS_CLEAN \
+            -destkeystore /tmp/ks_check.p12 \
+            -deststoretype PKCS12 \
+            -deststorepass:env TEMP_CHECK_PASS \
+            -destkeypass:env TEMP_CHECK_PASS > /dev/null; then
+            echo "ERROR: KEY_PASSWORD salah untuk alias tersebut!"
+            exit 1
+          fi
+
+          echo "Keystore, alias, dan password terverifikasi VALID!"
 
       - name: Create & Validate google-services.json
         env:
@@ -57,6 +99,17 @@ jobs:
           print('Package ditemukan:', pkgs)
           assert 'com.tesiqnumerasi.id' in pkgs, 'package_name com.tesiqnumerasi.id tidak ada di google-services.json!'
           "
+
+      - name: Setup Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Install Android SDK 36
+        run: |
+          SDK_MANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK_MANAGER" --licenses > /dev/null || true
+          "$SDK_MANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
 
       - name: Build Release AAB
         env:
