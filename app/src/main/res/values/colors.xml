@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_primary">#F0F9FF</color>
+    <color name="brand_blue">#0284C7</color>
+    <color name="brand_navy">#0F172A</color>
+    <color name="text_muted">#475569</color>
+    <color name="text_advertiser">#64748B</color>
+    <color name="card_bg">#FFFFFF</color>
+    <color name="card_stroke">#CBD5E1</color>
+    <color name="ad_badge_bg">#FEF3C7</color>
+    <color name="ad_badge_text">#92400E</color>
+</resources>
