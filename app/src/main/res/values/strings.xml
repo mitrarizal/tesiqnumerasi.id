@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Tes IQ Numerasi</string>
+    <string name="loading_app">Memuat Tes IQ Numerasi…</string>
+    <string name="ad_badge_label">Iklan</string>
+    <string name="ad_icon_desc">Ikon iklan</string>
+</resources>
