@@ -13,19 +13,22 @@ android {
         targetSdk = 36
         // Jika com.tesiqnumerasi.id aplikasi BARU di Play Console, pakai 1.
         // Jika menimpa rilis lama, WAJIB lebih besar dari versionCode sebelumnya.
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 1
+        versionName = "1.0.0"
     }
 
     signingConfigs {
         create("release") {
-            val keystorePath = System.getenv("KEYSTORE_FILE_PATH") ?: "keystore.jks"
+            val keystorePath = System.getenv("KEYSTORE_FILE_PATH")
+                ?.trim()
+                .orEmpty()
+                .ifEmpty { "keystore.jks" }
             val keystoreFile = file(keystorePath)
             if (keystoreFile.exists()) {
                 storeFile = keystoreFile
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("KEY_ALIAS")
-                keyPassword = System.getenv("KEY_PASSWORD")
+                storePassword = System.getenv("KEYSTORE_PASSWORD")?.trim()
+                keyAlias = System.getenv("KEY_ALIAS")?.trim()
+                keyPassword = System.getenv("KEY_PASSWORD")?.trim()
             }
         }
     }
