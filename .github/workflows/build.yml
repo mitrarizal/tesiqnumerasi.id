@@ -31,11 +31,13 @@ jobs:
             echo "ERROR: KEYSTORE_BASE64 berisi header -----BEGIN/END----- (dari certutil). Encode ulang sebagai Base64 murni!"
             exit 1
           fi
+          mkdir -p app
           if ! printf "%s" "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > app/keystore.jks; then
             echo "ERROR: KEYSTORE_BASE64 tidak valid (gagal di-decode)!"
             exit 1
           fi
-          test -s app/keystore.jks || (echo "ERROR: File app/keystore.jks kosong/rusak!" && exit 1)
+          test -s app/keystore.jks || { echo "ERROR: File app/keystore.jks kosong/rusak!"; exit 1; }
+          chmod 600 app/keystore.jks
 
       - name: Verify Keystore Before Build
         env:
@@ -43,41 +45,73 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          STORE_PASS_CLEAN="$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-          ALIAS_CLEAN="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-          KEY_PASS_CLEAN="$(printf '%s' "$KEY_PASSWORD" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          STORE_PASS_CHECK="$(printf '%s' "$KEYSTORE_PASSWORD" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          ALIAS_CHECK="$(printf '%s' "$KEY_ALIAS" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+          KEY_PASS_CHECK="$(printf '%s' "$KEY_PASSWORD" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
 
-          if [ -z "$STORE_PASS_CLEAN" ] || [ -z "$ALIAS_CLEAN" ] || [ -z "$KEY_PASS_CLEAN" ]; then
+          if [ -z "$STORE_PASS_CHECK" ] || [ -z "$ALIAS_CHECK" ] || [ -z "$KEY_PASS_CHECK" ]; then
             echo "ERROR: KEYSTORE_PASSWORD, KEY_ALIAS, atau KEY_PASSWORD belum diisi!"
             exit 1
           fi
 
-          export STORE_PASS_CLEAN KEY_PASS_CLEAN
-          echo "Ukuran file keystore: $(wc -c < app/keystore.jks) bytes"
+          export STORE_PASS_CHECK KEY_PASS_CHECK
 
-          if ! keytool -list -keystore app/keystore.jks -storepass:env STORE_PASS_CLEAN > /dev/null; then
-            echo "ERROR: KEYSTORE_PASSWORD salah atau file KEYSTORE_BASE64 rusak/tertukar!"
+          MAGIC="$(od -An -tx1 -N4 app/keystore.jks | tr -d '[:space:]')"
+          FILE_SIZE="$(wc -c < app/keystore.jks)"
+          FILE_SHA256="$(sha256sum app/keystore.jks | awk '{print $1}')"
+          FILE_DESC="$(file -b app/keystore.jks 2>/dev/null || echo 'tidak diketahui')"
+
+          echo "Ukuran file keystore : ${FILE_SIZE} bytes"
+          echo "Header hex (4 byte)  : ${MAGIC} (JKS=feedfeed, PKCS12 diawali 3082)"
+          echo "Tipe terdeteksi      : ${FILE_DESC}"
+          echo "SHA-256 keystore.jks : ${FILE_SHA256}"
+
+          if KEYTOOL_OUT="$(keytool -list -keystore app/keystore.jks -storepass:env STORE_PASS_CHECK 2>&1)"; then
+            echo "Format keystore dan KEYSTORE_PASSWORD terverifikasi cocok."
+          elif keytool -list -keystore app/keystore.jks -storepass:env KEYSTORE_PASSWORD > /dev/null 2>&1; then
+            echo "PERINGATAN: KEYSTORE_PASSWORD mengandung spasi/newline di awal atau akhir!"
+            echo "Hapus spasi/baris baru pada GitHub Secret KEYSTORE_PASSWORD agar cocok dengan .trim() di Gradle."
+            exit 1
+          else
+            echo "ERROR: Gagal membuka app/keystore.jks! Pesan asli keytool:"
+            echo "$KEYTOOL_OUT"
+            echo "Solusi: Cocokkan SHA-256 di atas dengan keystore.jks lokal Anda, lalu perbarui KEYSTORE_BASE64 dan KEYSTORE_PASSWORD di GitHub Secrets."
             exit 1
           fi
 
-          if ! keytool -list -keystore app/keystore.jks -storepass:env STORE_PASS_CLEAN -alias "$ALIAS_CLEAN" > /dev/null; then
-            echo "ERROR: KEY_ALIAS tidak ditemukan di dalam keystore.jks!"
+          if ! ALIAS_OUT="$(keytool -list -keystore app/keystore.jks -storepass:env STORE_PASS_CHECK -alias "$ALIAS_CHECK" 2>&1)"; then
+            echo "ERROR: KEY_ALIAS tidak ditemukan di dalam keystore.jks! Pesan asli keytool:"
+            echo "$ALIAS_OUT"
             exit 1
           fi
 
           rm -f /tmp/ks_check.p12
           trap 'rm -f /tmp/ks_check.p12' EXIT
           export TEMP_CHECK_PASS="verifypass123"
-          if ! keytool -importkeystore -noprompt \
+          if ! KEY_OUT="$(keytool -importkeystore -noprompt \
             -srckeystore app/keystore.jks \
-            -srcstorepass:env STORE_PASS_CLEAN \
-            -srcalias "$ALIAS_CLEAN" \
-            -srckeypass:env KEY_PASS_CLEAN \
+            -srcstorepass:env STORE_PASS_CHECK \
+            -srcalias "$ALIAS_CHECK" \
+            -srckeypass:env KEY_PASS_CHECK \
             -destkeystore /tmp/ks_check.p12 \
             -deststoretype PKCS12 \
             -deststorepass:env TEMP_CHECK_PASS \
-            -destkeypass:env TEMP_CHECK_PASS > /dev/null; then
-            echo "ERROR: KEY_PASSWORD salah untuk alias tersebut!"
+            -destkeypass:env TEMP_CHECK_PASS 2>&1)"; then
+            if keytool -importkeystore -noprompt \
+              -srckeystore app/keystore.jks \
+              -srcstorepass:env STORE_PASS_CHECK \
+              -srcalias "$ALIAS_CHECK" \
+              -srckeypass:env KEY_PASSWORD \
+              -destkeystore /tmp/ks_check.p12 \
+              -deststoretype PKCS12 \
+              -deststorepass:env TEMP_CHECK_PASS \
+              -destkeypass:env TEMP_CHECK_PASS > /dev/null 2>&1; then
+              echo "PERINGATAN: KEY_PASSWORD mengandung spasi/newline di awal atau akhir!"
+              echo "Hapus spasi/baris baru pada GitHub Secret KEY_PASSWORD agar cocok dengan .trim() di Gradle."
+              exit 1
+            fi
+            echo "ERROR: KEY_PASSWORD salah untuk alias tersebut! Pesan asli keytool:"
+            echo "$KEY_OUT"
             exit 1
           fi
 
@@ -91,14 +125,21 @@ jobs:
             echo "ERROR: Secret GOOGLE_SERVICES_JSON belum diisi!"
             exit 1
           fi
+          mkdir -p app
           printf "%s" "$GOOGLE_SERVICES_JSON" > app/google-services.json
-          python3 -c "
+          python3 - <<'EOF'
           import json
-          data = json.load(open('app/google-services.json'))
-          pkgs = [c['client_info']['android_client_info']['package_name'] for c in data.get('client', [])]
-          print('Package ditemukan:', pkgs)
-          assert 'com.tesiqnumerasi.id' in pkgs, 'package_name com.tesiqnumerasi.id tidak ada di google-services.json!'
-          "
+          with open("app/google-services.json", "r", encoding="utf-8") as f:
+              data = json.load(f)
+          pkgs = [
+              c["client_info"]["android_client_info"]["package_name"]
+              for c in data.get("client", [])
+          ]
+          print("Package ditemukan:", pkgs)
+          assert "com.tesiqnumerasi.id" in pkgs, (
+              "package_name com.tesiqnumerasi.id tidak ada di google-services.json!"
+          )
+          EOF
 
       - name: Setup Gradle 8.11.1
         uses: gradle/actions/setup-gradle@v4
