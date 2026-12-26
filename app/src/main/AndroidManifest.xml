@@ -25,7 +25,7 @@
         <!-- ID Aplikasi AdMob (WAJIB ganti Test ID ini dengan App ID Produksi Anda) -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="ca-app-pub-6983364109428063~2917619285" />
 
         <!-- Tunda pengukuran sampai UMP Consent & RequestConfiguration diterapkan -->
         <meta-data
