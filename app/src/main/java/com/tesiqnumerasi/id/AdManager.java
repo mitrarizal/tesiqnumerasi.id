@@ -42,9 +42,9 @@ import com.google.android.ump.UserMessagingPlatform;
 public class AdManager implements DefaultLifecycleObserver {
 
     // WAJIB ganti Test Unit ID di bawah dengan Unit ID Produksi AdMob Anda sebelum rilis!
-    private static final String AD_UNIT_APP_OPEN = "ca-app-pub-3940256099942544/9257395921";
-    private static final String AD_UNIT_NATIVE = "ca-app-pub-3940256099942544/2247696110";
-    private static final String AD_UNIT_INTERSTITIAL = "ca-app-pub-3940256099942544/1033173712";
+    private static final String AD_UNIT_APP_OPEN = "ca-app-pub-6983364109428063/8048537367";
+    private static final String AD_UNIT_NATIVE = "ca-app-pub-6983364109428063/6342216799";
+    private static final String AD_UNIT_INTERSTITIAL = "ca-app-pub-6983364109428063/9842120287";
 
     // Batas waktu & jeda aman kebijakan AdMob (anti-spam & anti-stacking)
     private static final long APP_OPEN_EXPIRY_MS = 4L * 3600L * 1000L;     // 4 jam
